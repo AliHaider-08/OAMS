@@ -1,95 +1,122 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+const API_BASE = import.meta.env.VITE_API_URL || `${import.meta.env.VITE_API_URL || 'http://localhost:5002/api'}`;
+const authHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+};
 
 export default function Classes() {
-  const [selectedView, setSelectedView] = useState('schedule');
+  const [selectedView, setSelectedView] = useState('classes');
+  const [classes, setClasses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
+  
+  // Create class form state
+  const [newClass, setNewClass] = useState({
+    name: '',
+    code: '',
+    grade: '1',
+    section: 'A',
+    room: '',
+    capacity: '30',
+    academicYear: new Date().getFullYear().toString()
+  });
 
-  const classes = [
-    {
-      id: 'CS101',
-      name: 'Computer Science 101',
-      code: 'CS101',
-      semester: 'Spring 2024',
-      students: 45,
-      schedule: 'Mon, Wed, Fri - 9:00 AM',
-      room: 'Lab 201',
-      credits: 3,
-      status: 'active'
-    },
-    {
-      id: 'DS201',
-      name: 'Data Structures 201',
-      code: 'DS201',
-      semester: 'Spring 2024',
-      students: 38,
-      schedule: 'Tue, Thu - 11:00 AM',
-      room: 'Room 105',
-      credits: 4,
-      status: 'active'
-    },
-    {
-      id: 'AL301',
-      name: 'Algorithm Design 301',
-      code: 'AL301',
-      semester: 'Spring 2024',
-      students: 32,
-      schedule: 'Mon, Wed - 2:00 PM',
-      room: 'Lab 203',
-      credits: 4,
-      status: 'active'
-    },
-    {
-      id: 'WD401',
-      name: 'Web Development 401',
-      code: 'WD401',
-      semester: 'Spring 2024',
-      students: 41,
-      schedule: 'Thu, Fri - 4:00 PM',
-      room: 'Room 108',
-      credits: 3,
-      status: 'active'
-    },
-  ];
+  useEffect(() => {
+    const fetchClasses = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/classes`, { headers: authHeaders() });
+        const data = await res.json();
+        if (data.success && data.data) {
+          setClasses(data.data.classes || data.data || []);
+        }
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchClasses();
+  }, []);
 
-  const weeklySchedule = [
-    { day: 'Monday', classes: ['CS101', 'AL301'] },
-    { day: 'Tuesday', classes: ['DS201'] },
-    { day: 'Wednesday', classes: ['CS101', 'AL301'] },
-    { day: 'Thursday', classes: ['DS201', 'WD401'] },
-    { day: 'Friday', classes: ['CS101', 'WD401'] },
-    { day: 'Saturday', classes: [] },
-    { day: 'Sunday', classes: [] },
-  ];
+  const handleCreateClass = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
 
-  const upcomingAssignments = [
-    { id: 1, class: 'CS101', title: 'Mid-term Project', dueDate: '2024-03-15', type: 'Project' },
-    { id: 2, class: 'DS201', title: 'Assignment 5', dueDate: '2024-03-12', type: 'Assignment' },
-    { id: 3, class: 'AL301', title: 'Quiz 3', dueDate: '2024-03-10', type: 'Quiz' },
-    { id: 4, class: 'WD401', title: 'Final Project', dueDate: '2024-03-20', type: 'Project' },
-  ];
+    try {
+      const user = JSON.parse(localStorage.getItem('user'));
+      const res = await fetch(`${API_BASE}/classes`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          ...newClass,
+          teacher: user._id,
+          grade: parseInt(newClass.grade),
+          capacity: parseInt(newClass.capacity)
+        })
+      });
 
-  const getClassSchedule = (classCode) => {
-    const classInfo = classes.find(c => c.code === classCode);
-    return classInfo ? classInfo.schedule : '';
+      const data = await res.json();
+      if (data.success) {
+        setSuccess('Class created successfully!');
+        setNewClass({
+          name: '',
+          code: '',
+          grade: '1',
+          section: 'A',
+          room: '',
+          capacity: '30',
+          academicYear: new Date().getFullYear().toString()
+        });
+        fetchClasses(); // Refresh classes
+      } else {
+        setError(data.message || 'Failed to create class');
+      }
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   const getStatusColor = (status) => {
-    if (status === 'active') return 'bg-green-100 text-green-800';
+    if (status === 'active' || status) return 'bg-green-100 text-green-800';
     if (status === 'completed') return 'bg-gray-100 text-gray-800';
     return 'bg-yellow-100 text-yellow-800';
   };
 
-  const getTypeColor = (type) => {
-    if (type === 'Project') return 'bg-purple-100 text-purple-800';
-    if (type === 'Quiz') return 'bg-blue-100 text-blue-800';
-    return 'bg-yellow-100 text-yellow-800';
+  const getDayFromSchedule = (cls) => {
+    return cls.schedule?.days || [];
   };
+
+  const weekDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+  const weeklySchedule = weekDays.map(day => ({
+    day,
+    classes: classes.filter(cls => getDayFromSchedule(cls).includes(day))
+  }));
+
+  const totalStudents = classes.reduce((acc, cls) => acc + (cls.students?.length || 0), 0);
+  const totalSubjects = classes.reduce((acc, cls) => acc + (cls.subjects?.length || 0), 0);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+      </div>
+    );
+  }
+
+  if (error) return <div className="p-6 text-red-600">Error: {error}</div>;
 
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-primary-900">My Classes</h1>
-        <p className="text-gray-600">Manage your classes and schedules</p>
+        <p className="text-gray-600">Manage your classes and schedules (Live Data)</p>
       </div>
 
       {/* Overview Stats */}
@@ -99,12 +126,10 @@ export default function Classes() {
             <div>
               <p className="text-sm font-medium text-gray-600">Total Classes</p>
               <p className="text-3xl font-bold text-primary-900 mt-2">{classes.length}</p>
-              <p className="text-sm text-gray-500 mt-1">This semester</p>
+              <p className="text-sm text-gray-500 mt-1">Active classes</p>
             </div>
             <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
+              <span className="text-2xl">📚</span>
             </div>
           </div>
         </div>
@@ -113,15 +138,11 @@ export default function Classes() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-600">Total Students</p>
-              <p className="text-3xl font-bold text-primary-900 mt-2">
-                {classes.reduce((acc, curr) => acc + curr.students, 0)}
-              </p>
+              <p className="text-3xl font-bold text-primary-900 mt-2">{totalStudents}</p>
               <p className="text-sm text-gray-500 mt-1">Across all classes</p>
             </div>
             <div className="w-16 h-16 bg-green-50 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-              </svg>
+              <span className="text-2xl">👥</span>
             </div>
           </div>
         </div>
@@ -129,16 +150,12 @@ export default function Classes() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Total Credits</p>
-              <p className="text-3xl font-bold text-primary-900 mt-2">
-                {classes.reduce((acc, curr) => acc + curr.credits, 0)}
-              </p>
-              <p className="text-sm text-gray-500 mt-1">Teaching credits</p>
+              <p className="text-sm font-medium text-gray-600">Total Subjects</p>
+              <p className="text-3xl font-bold text-primary-900 mt-2">{totalSubjects}</p>
+              <p className="text-sm text-gray-500 mt-1">Teaching subjects</p>
             </div>
             <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-              </svg>
+              <span className="text-2xl">📖</span>
             </div>
           </div>
         </div>
@@ -146,18 +163,28 @@ export default function Classes() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Office Hours</p>
-              <p className="text-xl font-bold text-primary-900 mt-2">8 hrs</p>
-              <p className="text-sm text-gray-500 mt-1">This week</p>
+              <p className="text-sm font-medium text-gray-600">Academic Year</p>
+              <p className="text-xl font-bold text-primary-900 mt-2">{classes[0]?.academicYear || 'N/A'}</p>
+              <p className="text-sm text-gray-500 mt-1">Current year</p>
             </div>
             <div className="w-16 h-16 bg-yellow-50 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
+              <span className="text-2xl">📅</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Error/Success Messages */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg">
+          {success}
+        </div>
+      )}
 
       {/* View Toggle */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4">
@@ -183,19 +210,19 @@ export default function Classes() {
             Class List
           </button>
           <button
-            onClick={() => setSelectedView('assignments')}
+            onClick={() => setSelectedView('create')}
             className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-              selectedView === 'assignments'
+              selectedView === 'create'
                 ? 'bg-primary-600 text-white'
                 : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
           >
-            Assignments
+            + Create Class
           </button>
         </div>
       </div>
 
-      {/* Content based on selected view */}
+      {/* Weekly Schedule View */}
       {selectedView === 'schedule' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <h2 className="text-lg font-semibold text-primary-900 mb-4">Weekly Schedule</h2>
@@ -205,16 +232,13 @@ export default function Classes() {
                 <h3 className="text-sm font-medium text-primary-900 mb-3">{day.day}</h3>
                 <div className="space-y-2">
                   {day.classes.length > 0 ? (
-                    day.classes.map((classCode) => {
-                      const classInfo = classes.find(c => c.code === classCode);
-                      return (
-                        <div key={classCode} className="bg-primary-50 rounded p-2">
-                          <p className="text-xs font-medium text-primary-900">{classCode}</p>
-                          <p className="text-xs text-gray-600">{classInfo?.schedule.split(' - ')[1]}</p>
-                          <p className="text-xs text-gray-500">{classInfo?.room}</p>
-                        </div>
-                      );
-                    })
+                    day.classes.map((cls) => (
+                      <div key={cls._id} className="bg-primary-50 rounded p-2">
+                        <p className="text-xs font-medium text-primary-900">{cls.code}</p>
+                        <p className="text-xs text-gray-600">{cls.schedule?.startTime} - {cls.schedule?.endTime}</p>
+                        <p className="text-xs text-gray-500">{cls.room}</p>
+                      </div>
+                    ))
                   ) : (
                     <p className="text-xs text-gray-400 italic">No classes</p>
                   )}
@@ -225,130 +249,152 @@ export default function Classes() {
         </div>
       )}
 
+      {/* Create Class View */}
+      {selectedView === 'create' && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-semibold text-primary-900 mb-4">Create New Class</h2>
+          <form onSubmit={handleCreateClass} className="space-y-4 max-w-2xl">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Class Name</label>
+                <input
+                  type="text"
+                  value={newClass.name}
+                  onChange={(e) => setNewClass({ ...newClass, name: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  placeholder="e.g., Mathematics 101"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Class Code</label>
+                <input
+                  type="text"
+                  value={newClass.code}
+                  onChange={(e) => setNewClass({ ...newClass, code: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  placeholder="e.g., MATH101"
+                  required
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Grade</label>
+                <select
+                  value={newClass.grade}
+                  onChange={(e) => setNewClass({ ...newClass, grade: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  {[1,2,3,4,5,6,7,8,9,10,11,12].map(g => (
+                    <option key={g} value={g}>Grade {g}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
+                <select
+                  value={newClass.section}
+                  onChange={(e) => setNewClass({ ...newClass, section: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  {['A','B','C','D','E','F'].map(s => (
+                    <option key={s} value={s}>Section {s}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Room</label>
+                <input
+                  type="text"
+                  value={newClass.room}
+                  onChange={(e) => setNewClass({ ...newClass, room: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  placeholder="e.g., Room 101"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Capacity</label>
+                <input
+                  type="number"
+                  value={newClass.capacity}
+                  onChange={(e) => setNewClass({ ...newClass, capacity: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  min="1"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Academic Year</label>
+              <input
+                type="text"
+                value={newClass.academicYear}
+                onChange={(e) => setNewClass({ ...newClass, academicYear: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                placeholder="e.g., 2026"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full md:w-auto px-6 py-3 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors"
+            >
+              Create Class
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Class List View */}
       {selectedView === 'classes' && (
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <h2 className="text-lg font-semibold text-primary-900 mb-4">Class List</h2>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class Code</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class Name</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Students</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Schedule</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Room</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Credits</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {classes.map((class_) => (
-                  <tr key={class_.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-900">
-                      {class_.code}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {class_.name}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {class_.students}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {class_.schedule}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {class_.room}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {class_.credits}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(class_.status)}`}>
-                        {class_.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <button className="text-primary-600 hover:text-primary-900 font-medium mr-3">
-                        View
-                      </button>
-                      <button className="text-blue-600 hover:text-blue-900 font-medium">
-                        Manage
-                      </button>
-                    </td>
+          {classes.length === 0 ? (
+            <p className="text-gray-500 text-center py-8">No classes assigned yet. Click "Create Class" to add one.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200">
+                <thead className="bg-gray-50">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class Code</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class Name</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Grade</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Section</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Students</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Room</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Schedule</th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="bg-white divide-y divide-gray-200">
+                  {classes.map((cls) => (
+                    <tr key={cls._id} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-900">{cls.code}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cls.name}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cls.grade}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cls.section}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cls.students?.length || 0}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{cls.room}</td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {cls.schedule?.startTime} - {cls.schedule?.endTime}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(cls.isActive)}`}>
+                          {cls.isActive ? 'active' : 'inactive'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
-
-      {selectedView === 'assignments' && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-semibold text-primary-900 mb-4">Upcoming Assignments</h2>
-          <div className="space-y-4">
-            {upcomingAssignments.map((assignment) => (
-              <div key={assignment.id} className="flex items-center justify-between p-4 border border-gray-200 rounded-lg hover:shadow-sm transition-shadow">
-                <div className="flex items-center space-x-4">
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                    assignment.type === 'Project' ? 'bg-purple-100' :
-                    assignment.type === 'Quiz' ? 'bg-blue-100' : 'bg-yellow-100'
-                  }`}>
-                    <span className="text-lg">
-                      {assignment.type === 'Project' ? '📁' :
-                       assignment.type === 'Quiz' ? '📝' : '📋'}
-                    </span>
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-medium text-primary-900">{assignment.title}</h3>
-                    <p className="text-xs text-gray-500">{assignment.class} • Due: {assignment.dueDate}</p>
-                  </div>
-                </div>
-                <div className="flex items-center space-x-3">
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${getTypeColor(assignment.type)}`}>
-                    {assignment.type}
-                  </span>
-                  <button className="text-primary-600 hover:text-primary-900 text-sm font-medium">
-                    Manage
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <button className="flex items-center justify-center px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            Add Class
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            Schedule Office Hours
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-            Email Students
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export Schedule
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

@@ -8,7 +8,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
 
   useEffect(() => {
     // Check if user is logged in
-    const storedUser = localStorage.getItem('oams_user');
+    const storedUser = localStorage.getItem('user');
     if (storedUser) {
       const userData = JSON.parse(storedUser);
       setUser(userData);
@@ -32,7 +32,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     // Redirect to appropriate dashboard based on role
     switch (user.role) {
-      case 'faculty':
+      case 'teacher':
         return <Navigate to="/teacher" replace />;
       case 'student':
         return <Navigate to="/student" replace />;

@@ -1,18 +1,51 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 
 export default function StudentLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [user, setUser] = useState({
+    name: 'Student User',
+    email: 'student@university.edu',
+    studentId: '2024001',
+    role: 'student'
+  });
   const location = useLocation();
   const navigate = useNavigate();
 
+  useEffect(() => {
+    const storedUser = localStorage.getItem('user');
+    if (storedUser) {
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch (e) {
+        console.error('Error parsing user data:', e);
+      }
+    }
+  }, []);
+
   const handleLogout = () => {
     // Clear all user data from localStorage
+    localStorage.removeItem('user');
+    localStorage.removeItem('token');
     localStorage.removeItem('oams_user');
     localStorage.removeItem('oams_has_visited');
-    // Navigate to home page
     navigate('/');
   };
+
+  const displayName = user.name || 'Student User';
+  const email = user.email || 'student@university.edu';
+  const studentId = user.studentId || '2024001';
+  const parts = displayName.trim().split(' ').filter(Boolean);
+  let firstName = parts[0] || 'Student';
+  if (parts.length > 1 && (parts[0].toLowerCase() === 'dr.' || parts[0].toLowerCase() === 'prof.' || parts[0].toLowerCase() === 'mr.' || parts[0].toLowerCase() === 'ms.')) {
+    firstName = parts[1];
+  }
+  let initials = 'ST';
+  if (parts.length > 1) {
+    initials = (parts[0][0] + parts[1][0]).toUpperCase();
+  } else if (parts.length === 1) {
+    initials = parts[0].substring(0, 2).toUpperCase();
+  }
 
   const menuItems = [
     {
@@ -142,18 +175,18 @@ export default function StudentLayout() {
         <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-primary-700">
           <div className="flex items-center">
             <div className="w-8 h-8 bg-primary-600 rounded-full flex items-center justify-center">
-              <span className="text-white text-sm font-medium">JS</span>
+              <span className="text-white text-sm font-medium">{initials}</span>
             </div>
-            <div className="ml-3">
-              <p className="text-sm font-medium text-white">John Student</p>
-              <p className="text-xs text-primary-200">Student ID: 2024001</p>
+            <div className="ml-3 overflow-hidden">
+              <p className="text-sm font-medium text-white truncate">{displayName}</p>
+              <p className="text-xs text-primary-200 truncate" title={email}>{email}</p>
             </div>
           </div>
         </div>
       </div>
 
       {/* Main content */}
-      <div className="flex-1 lg:ml-0">
+      <div className="flex-1 lg:ml-0 overflow-x-hidden">
         {/* Top bar */}
         <header className="bg-white shadow-sm border-b border-gray-200">
           <div className="flex items-center justify-between h-16 px-4 sm:px-6 lg:px-8">
@@ -166,8 +199,8 @@ export default function StudentLayout() {
               </svg>
             </button>
             
-            <div className="flex items-center space-x-4">
-              <span className="text-sm text-gray-600">Welcome back, John!</span>
+            <div className="flex items-center space-x-4 ml-auto">
+              <span className="text-sm font-medium text-gray-700">Welcome back, {firstName}!</span>
               <div className="relative">
                 <button className="p-2 text-gray-400 hover:text-gray-500">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -1,125 +1,129 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { getUsers } from '../../../utils/api';
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5002/api';
+const authHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+};
 
 export default function Students() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('all');
   const [selectedYear, setSelectedYear] = useState('all');
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [success, setSuccess] = useState(null);
+  const [showAddForm, setShowAddForm] = useState(false);
 
-  const students = [
-    {
-      id: 1,
-      name: 'Alice Johnson',
-      email: 'alice.johnson@university.edu',
-      studentId: '2024001',
-      department: 'Computer Science',
-      year: '3rd Year',
-      semester: 'Spring 2024',
-      gpa: 3.8,
-      attendance: '92%',
-      status: 'active',
-      joinDate: '2021-08-15'
-    },
-    {
-      id: 2,
-      name: 'Bob Smith',
-      email: 'bob.smith@university.edu',
-      studentId: '2024002',
-      department: 'Computer Science',
-      year: '3rd Year',
-      semester: 'Spring 2024',
-      gpa: 3.5,
-      attendance: '88%',
-      status: 'active',
-      joinDate: '2021-08-15'
-    },
-    {
-      id: 3,
-      name: 'Carol White',
-      email: 'carol.white@university.edu',
-      studentId: '2023001',
-      department: 'Mathematics',
-      year: '4th Year',
-      semester: 'Spring 2024',
-      gpa: 3.9,
-      attendance: '95%',
-      status: 'active',
-      joinDate: '2020-08-20'
-    },
-    {
-      id: 4,
-      name: 'David Brown',
-      email: 'david.brown@university.edu',
-      studentId: '2023002',
-      department: 'Physics',
-      year: '4th Year',
-      semester: 'Spring 2024',
-      gpa: 3.6,
-      attendance: '85%',
-      status: 'active',
-      joinDate: '2020-08-20'
-    },
-    {
-      id: 5,
-      name: 'Emma Davis',
-      email: 'emma.davis@university.edu',
-      studentId: '2024003',
-      department: 'Chemistry',
-      year: '3rd Year',
-      semester: 'Spring 2024',
-      gpa: 3.4,
-      attendance: '90%',
-      status: 'active',
-      joinDate: '2021-08-15'
-    },
-    {
-      id: 6,
-      name: 'Frank Miller',
-      email: 'frank.miller@university.edu',
-      studentId: '2022001',
-      department: 'English',
-      year: 'Final Year',
-      semester: 'Spring 2024',
-      gpa: 3.7,
-      attendance: '93%',
-      status: 'graduating',
-      joinDate: '2019-08-10'
-    },
-    {
-      id: 7,
-      name: 'Grace Wilson',
-      email: 'grace.wilson@university.edu',
-      studentId: '2024004',
-      department: 'Computer Science',
-      year: '3rd Year',
-      semester: 'Spring 2024',
-      gpa: 3.2,
-      attendance: '78%',
-      status: 'probation',
-      joinDate: '2021-08-15'
-    },
-    {
-      id: 8,
-      name: 'Henry Moore',
-      email: 'henry.moore@university.edu',
-      studentId: '2024005',
-      department: 'Mathematics',
-      year: '3rd Year',
-      semester: 'Spring 2024',
-      gpa: 3.1,
-      attendance: '82%',
-      status: 'active',
-      joinDate: '2021-08-15'
-    },
-  ];
+  // New student form state
+  const [newStudent, setNewStudent] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    department: 'Computer Science',
+    year: '1st Year',
+    semester: '1st'
+  });
+
+  const loadStudents = async () => {
+    try {
+      setLoading(true);
+      const response = await getUsers();
+      setStudents((response.data.users || []).filter(u => u.role === 'student'));
+    } catch (err) {
+      setError(err.message || 'Failed to load students');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStudents();
+  }, []);
+
+  const handleAddStudent = async (e) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+
+    if (newStudent.password !== newStudent.confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+
+    if (newStudent.password.length < 4) {
+      setError('Password must be at least 4 characters');
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/auth/register`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          name: `${newStudent.firstName} ${newStudent.lastName}`,
+          email: newStudent.email,
+          password: newStudent.password,
+          role: 'student',
+          profile: {
+            department: newStudent.department,
+            year: newStudent.year,
+            semester: newStudent.semester,
+            gpa: 0,
+            attendance: '0%'
+          }
+        })
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setSuccess('Student added successfully!');
+        setNewStudent({
+          firstName: '',
+          lastName: '',
+          email: '',
+          password: '',
+          confirmPassword: '',
+          department: 'Computer Science',
+          year: '1st Year',
+          semester: '1st'
+        });
+        setShowAddForm(false);
+        loadStudents(); // Refresh list
+      } else {
+        const errorMsg = data.message || data.errors?.map(e => e.msg).join(', ') || 'Failed to add student';
+        setError(errorMsg);
+      }
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const mappedStudents = students.map((s) => ({
+    id: s._id,
+    name: s.name,
+    email: s.email,
+    studentId: s.studentId || '',
+    department: s.profile?.department || 'N/A',
+    year: s.profile?.year || 'N/A',
+    semester: s.profile?.semester || 'N/A',
+    gpa: s.profile?.gpa || 0,
+    attendance: s.profile?.attendance || '0%',
+    status: s.isActive ? 'active' : 'inactive',
+    joinDate: s.createdAt ? new Date(s.createdAt).toISOString().slice(0, 10) : ''
+  }));
 
   const departments = ['all', 'Computer Science', 'Mathematics', 'Physics', 'Chemistry', 'English'];
   const years = ['all', '1st Year', '2nd Year', '3rd Year', '4th Year', 'Final Year'];
 
-  const filteredStudents = students.filter(student => {
+  const filteredStudents = mappedStudents.filter((student) => {
     const matchesSearch = student.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         student.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         student.studentId.toLowerCase().includes(searchTerm.toLowerCase());
+      student.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      student.studentId.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDepartment = selectedDepartment === 'all' || student.department === selectedDepartment;
     const matchesYear = selectedYear === 'all' || student.year === selectedYear;
     return matchesSearch && matchesDepartment && matchesYear;
@@ -141,7 +145,7 @@ export default function Students() {
   };
 
   const getAttendanceColor = (attendance) => {
-    const percentage = parseInt(attendance);
+    const percentage = parseInt(attendance, 10);
     if (percentage >= 90) return 'text-green-600';
     if (percentage >= 80) return 'text-blue-600';
     if (percentage >= 75) return 'text-yellow-600';
@@ -149,13 +153,16 @@ export default function Students() {
   };
 
   const stats = {
-    total: students.length,
-    active: students.filter(s => s.status === 'active').length,
-    graduating: students.filter(s => s.status === 'graduating').length,
-    probation: students.filter(s => s.status === 'probation').length,
-    avgGpa: (students.reduce((acc, s) => acc + s.gpa, 0) / students.length).toFixed(2),
-    avgAttendance: Math.round(students.reduce((acc, s) => acc + parseInt(s.attendance), 0) / students.length)
+    total: mappedStudents.length,
+    active: mappedStudents.filter((s) => s.status === 'active').length,
+    graduating: mappedStudents.filter((s) => s.status === 'graduating').length,
+    probation: mappedStudents.filter((s) => s.status === 'probation').length,
+    avgGpa: mappedStudents.length ? (mappedStudents.reduce((acc, s) => acc + Number(s.gpa || 0), 0) / mappedStudents.length).toFixed(2) : '0.00',
+    avgAttendance: mappedStudents.length ? Math.round(mappedStudents.reduce((acc, s) => acc + Number((s.attendance || '0').replace('%', '')), 0) / mappedStudents.length) : 0
   };
+
+  if (loading) return <div className="p-6">Loading students...</div>;
+  if (error) return <div className="p-6 text-red-600">Error: {error}</div>;
 
   return (
     <div className="p-6 space-y-6">
@@ -229,13 +236,159 @@ export default function Students() {
               <p className="text-xl font-bold text-orange-600 mt-1">{stats.avgAttendance}%</p>
             </div>
             <div className="w-10 h-10 bg-orange-50 rounded-full flex items-center justify-center">
-              <span className="text-lg">📈</span>
+              <span className="text-lg">📅</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Filters and Actions */}
+      {/* Error/Success Messages */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg">
+          {success}
+        </div>
+      )}
+
+      {/* Add Student Button */}
+      <div className="flex justify-end">
+        <button
+          onClick={() => setShowAddForm(!showAddForm)}
+          className="px-6 py-3 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors"
+        >
+          {showAddForm ? 'Cancel' : '+ Add New Student'}
+        </button>
+      </div>
+
+      {/* Add Student Form */}
+      {showAddForm && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-semibold text-primary-900 mb-4">Add New Student</h2>
+          <form onSubmit={handleAddStudent} className="space-y-4 max-w-3xl">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">First Name</label>
+                <input
+                  type="text"
+                  value={newStudent.firstName}
+                  onChange={(e) => setNewStudent({ ...newStudent, firstName: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Last Name</label>
+                <input
+                  type="text"
+                  value={newStudent.lastName}
+                  onChange={(e) => setNewStudent({ ...newStudent, lastName: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <input
+                type="email"
+                value={newStudent.email}
+                onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                required
+              />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                <input
+                  type="password"
+                  value={newStudent.password}
+                  onChange={(e) => setNewStudent({ ...newStudent, password: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={newStudent.confirmPassword}
+                  onChange={(e) => setNewStudent({ ...newStudent, confirmPassword: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                  required
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
+                <select
+                  value={newStudent.department}
+                  onChange={(e) => setNewStudent({ ...newStudent, department: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  <option value="Computer Science">Computer Science</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="Physics">Physics</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="English">English</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Year</label>
+                <select
+                  value={newStudent.year}
+                  onChange={(e) => setNewStudent({ ...newStudent, year: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  <option value="1st Year">1st Year</option>
+                  <option value="2nd Year">2nd Year</option>
+                  <option value="3rd Year">3rd Year</option>
+                  <option value="4th Year">4th Year</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Semester</label>
+                <select
+                  value={newStudent.semester}
+                  onChange={(e) => setNewStudent({ ...newStudent, semester: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                >
+                  <option value="1st">1st</option>
+                  <option value="2nd">2nd</option>
+                  <option value="3rd">3rd</option>
+                  <option value="4th">4th</option>
+                  <option value="5th">5th</option>
+                  <option value="6th">6th</option>
+                  <option value="7th">7th</option>
+                  <option value="8th">8th</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex space-x-4">
+              <button
+                type="submit"
+                className="px-6 py-3 bg-primary-600 text-white font-medium rounded-lg hover:bg-primary-700 transition-colors"
+              >
+                Add Student
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="px-6 py-3 bg-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-300 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Filters & Controls */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center space-y-4 lg:space-y-0">
           <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-4 w-full lg:w-auto">
@@ -247,16 +400,13 @@ export default function Students() {
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full sm:w-64 px-4 py-2 pl-10 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
               />
-              <svg className="absolute left-3 top-2.5 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
             </div>
             <select
               value={selectedDepartment}
               onChange={(e) => setSelectedDepartment(e.target.value)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             >
-              {departments.map(dept => (
+              {departments.map((dept) => (
                 <option key={dept} value={dept}>
                   {dept === 'all' ? 'All Departments' : dept}
                 </option>
@@ -267,22 +417,13 @@ export default function Students() {
               onChange={(e) => setSelectedYear(e.target.value)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             >
-              {years.map(year => (
+              {years.map((year) => (
                 <option key={year} value={year}>
                   {year === 'all' ? 'All Years' : year}
                 </option>
               ))}
             </select>
           </div>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors flex items-center"
-          >
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Student
-          </button>
         </div>
       </div>
 
@@ -292,95 +433,37 @@ export default function Students() {
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Name</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student ID</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Department</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Year</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GPA</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Attendance</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Join Date</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {filteredStudents.map((student) => (
                 <tr key={student.id} className="hover:bg-gray-50">
+                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-900">{student.name}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{student.email}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{student.studentId}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{student.department}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{student.year}</td>
+                  <td className={`px-6 py-4 whitespace-nowrap text-sm ${getGpaColor(student.gpa)}`}>{student.gpa}</td>
+                  <td className={`px-6 py-4 whitespace-nowrap text-sm ${getAttendanceColor(student.attendance)}`}>{student.attendance}</td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div>
-                      <p className="text-sm font-medium text-primary-900">{student.name}</p>
-                      <p className="text-xs text-gray-500">{student.email}</p>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {student.studentId}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {student.department}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {student.year}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`text-sm font-medium ${getGpaColor(student.gpa)}`}>
-                      {student.gpa}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`text-sm font-medium ${getAttendanceColor(student.attendance)}`}>
-                      {student.attendance}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(student.status)}`}>
+                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(student.status)}`}>
                       {student.status}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
-                    <button className="text-primary-600 hover:text-primary-900 font-medium mr-3">
-                      View
-                    </button>
-                    <button className="text-blue-600 hover:text-blue-900 font-medium mr-3">
-                      Edit
-                    </button>
-                    <button className="text-red-600 hover:text-red-900 font-medium">
-                      Delete
-                    </button>
-                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{student.joinDate}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <button className="flex items-center justify-center px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export List
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-            Send Email
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
-            Import Students
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-            Analytics
-          </button>
         </div>
       </div>
     </div>

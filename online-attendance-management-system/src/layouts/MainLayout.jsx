@@ -3,9 +3,9 @@ import Navbar from '../components/Navbar';
 
 export default function MainLayout() {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white flex flex-col">
       <Navbar />
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 lg:pt-28 pb-12">
         <Outlet />
       </main>
       <footer className="bg-primary-600 text-white mt-auto">

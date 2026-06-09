@@ -1,18 +1,73 @@
-export default function Attendance() {
-  const attendanceData = [
-    { subject: 'Mathematics', total: 40, present: 35, absent: 5, percentage: 87.5 },
-    { subject: 'Physics', total: 35, present: 32, absent: 3, percentage: 91.4 },
-    { subject: 'Chemistry', total: 38, present: 30, absent: 8, percentage: 78.9 },
-    { subject: 'Computer Science', total: 42, present: 40, absent: 2, percentage: 95.2 },
-    { subject: 'English', total: 36, present: 28, absent: 8, percentage: 77.8 },
-    { subject: 'Physical Education', total: 20, present: 18, absent: 2, percentage: 90.0 },
-  ];
+import { useState, useEffect } from 'react';
 
-  const monthlyData = [
-    { month: 'Jan', percentage: 85 },
-    { month: 'Feb', percentage: 88 },
-    { month: 'Mar', percentage: 87.5 },
-  ];
+const API_BASE = import.meta.env.VITE_API_URL || `${import.meta.env.VITE_API_URL || 'http://localhost:5002/api'}`;
+const authHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+};
+
+export default function Attendance() {
+  const [attendanceData, setAttendanceData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    const fetchAttendance = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/dashboard/stats`, { headers: authHeaders() });
+        const data = await res.json();
+
+        if (data.success && data.data) {
+          const stats = data.data.stats;
+          const attendanceStats = stats?.attendanceStats || {};
+          
+          // Build subject-wise attendance from available data
+          const subjectData = [];
+          
+          if (attendanceStats.total > 0) {
+            subjectData.push({
+              subject: 'Overall',
+              total: attendanceStats.total,
+              present: attendanceStats.present || 0,
+              absent: attendanceStats.absent || 0,
+              leave: attendanceStats.leave || 0,
+              percentage: parseFloat(attendanceStats.percentage) || 0
+            });
+          }
+          
+          // If we have monthly attendance data, add those too
+          const monthly = data.data.monthlyAttendance || [];
+          monthly.forEach(day => {
+            const total = (day.present || 0) + (day.absent || 0) + (day.leave || 0);
+            const pct = total > 0 ? ((day.present / total) * 100).toFixed(1) : 0;
+            subjectData.push({
+              subject: `Day: ${day._id}`,
+              total,
+              present: day.present || 0,
+              absent: day.absent || 0,
+              leave: day.leave || 0,
+              percentage: parseFloat(pct)
+            });
+          });
+          
+          if (subjectData.length === 0) {
+            subjectData.push({
+              subject: 'No attendance records yet',
+              total: 0, present: 0, absent: 0, leave: 0, percentage: 0
+            });
+          }
+          
+          setAttendanceData(subjectData);
+        }
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchAttendance();
+  }, []);
 
   const getAttendanceColor = (percentage) => {
     if (percentage >= 90) return 'text-green-600 bg-green-50';
@@ -26,14 +81,28 @@ export default function Attendance() {
     return 'Needs Improvement';
   };
 
-  const overallPercentage = attendanceData.reduce((acc, curr) => acc + curr.percentage, 0) / attendanceData.length;
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+      </div>
+    );
+  }
+
+  if (error) return <div className="p-6 text-red-600">Error: {error}</div>;
+
+  const validData = attendanceData.filter(d => d.total > 0);
+  const overallPercentage = validData.length > 0
+    ? validData.reduce((acc, curr) => acc + curr.percentage, 0) / validData.length
+    : 0;
+  const totalClasses = attendanceData.reduce((acc, curr) => acc + curr.total, 0);
 
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-primary-900">Attendance Report</h1>
-        <p className="text-gray-600">Track your attendance across all subjects</p>
+        <p className="text-gray-600">Track your attendance across all subjects (Live Data)</p>
       </div>
 
       {/* Overall Stats */}
@@ -43,7 +112,7 @@ export default function Attendance() {
             <div>
               <p className="text-sm font-medium text-gray-600">Overall Attendance</p>
               <p className="text-3xl font-bold text-primary-900 mt-2">{overallPercentage.toFixed(1)}%</p>
-              <p className="text-sm text-gray-500 mt-1">This Semester</p>
+              <p className="text-sm text-gray-500 mt-1">Last 30 Days</p>
             </div>
             <div className={`w-16 h-16 rounded-full flex items-center justify-center ${getAttendanceColor(overallPercentage)}`}>
               <span className="text-2xl font-bold">{overallPercentage.toFixed(0)}%</span>
@@ -54,16 +123,12 @@ export default function Attendance() {
         <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-gray-600">Total Classes</p>
-              <p className="text-3xl font-bold text-primary-900 mt-2">
-                {attendanceData.reduce((acc, curr) => acc + curr.total, 0)}
-              </p>
-              <p className="text-sm text-gray-500 mt-1">All Subjects</p>
+              <p className="text-sm font-medium text-gray-600">Total Records</p>
+              <p className="text-3xl font-bold text-primary-900 mt-2">{totalClasses}</p>
+              <p className="text-sm text-gray-500 mt-1">Attendance entries</p>
             </div>
             <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center">
-              <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
+              <span className="text-2xl">📅</span>
             </div>
           </div>
         </div>
@@ -82,34 +147,18 @@ export default function Attendance() {
         </div>
       </div>
 
-      {/* Monthly Trend */}
+      {/* Attendance Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Monthly Trend</h2>
-        <div className="flex items-end space-x-4 h-32">
-          {monthlyData.map((data, index) => (
-            <div key={index} className="flex-1 flex flex-col items-center">
-              <div 
-                className="w-full bg-primary-600 rounded-t-lg transition-all duration-300 hover:bg-primary-700"
-                style={{ height: `${(data.percentage / 100) * 100}%` }}
-              ></div>
-              <span className="text-sm text-gray-600 mt-2">{data.month}</span>
-              <span className="text-xs font-medium text-primary-900">{data.percentage}%</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Subject-wise Attendance */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Subject-wise Attendance</h2>
+        <h2 className="text-lg font-semibold text-primary-900 mb-4">Attendance Details</h2>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Subject</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Classes</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Period</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Present</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Absent</th>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Leave</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Percentage</th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
               </tr>
@@ -117,23 +166,16 @@ export default function Attendance() {
             <tbody className="bg-white divide-y divide-gray-200">
               {attendanceData.map((subject, index) => (
                 <tr key={index} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-900">
-                    {subject.subject}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {subject.total}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    <span className="text-green-600 font-medium">{subject.present}</span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    <span className="text-red-600 font-medium">{subject.absent}</span>
-                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-900">{subject.subject}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{subject.total}</td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm"><span className="text-green-600 font-medium">{subject.present}</span></td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm"><span className="text-red-600 font-medium">{subject.absent}</span></td>
+                  <td className="px-6 py-4 whitespace-nowrap text-sm"><span className="text-yellow-600 font-medium">{subject.leave}</span></td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
                       <div className="flex-1 mr-3">
                         <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div 
+                          <div
                             className={`h-2 rounded-full ${
                               subject.percentage >= 90 ? 'bg-green-500' :
                               subject.percentage >= 75 ? 'bg-yellow-500' : 'bg-red-500'
@@ -154,31 +196,6 @@ export default function Attendance() {
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <button className="flex items-center justify-center px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Download Attendance Report
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            View Calendar
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-            Apply for Leave
-          </button>
         </div>
       </div>
     </div>

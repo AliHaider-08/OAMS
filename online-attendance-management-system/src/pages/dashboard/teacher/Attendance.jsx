@@ -1,36 +1,119 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+
+const API_BASE = import.meta.env.VITE_API_URL || `${import.meta.env.VITE_API_URL || 'http://localhost:5002/api'}`;
+const authHeaders = () => {
+  const token = localStorage.getItem('token');
+  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
+};
 
 export default function Attendance() {
-  const [selectedClass, setSelectedClass] = useState('CS101');
+  const [classes, setClasses] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [attendanceHistory, setAttendanceHistory] = useState([]);
+  const [selectedClass, setSelectedClass] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
   const [attendance, setAttendance] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
-  const classes = [
-    { id: 'CS101', name: 'Computer Science 101', students: 45 },
-    { id: 'DS201', name: 'Data Structures 201', students: 38 },
-    { id: 'AL301', name: 'Algorithms 301', students: 32 },
-    { id: 'WD401', name: 'Web Development 401', students: 41 },
-  ];
+  // Fetch teacher's classes on mount
+  useEffect(() => {
+    const fetchClasses = async () => {
+      try {
+        setLoading(true);
+        const res = await fetch(`${API_BASE}/classes/teacher/my-classes`, { headers: authHeaders() });
+        const data = await res.json();
+        console.log('Classes API response:', data);
+        if (data.success && data.data) {
+          const classList = data.data.classes || data.data || [];
+          setClasses(classList);
+          if (classList.length > 0) {
+            setSelectedClass(classList[0]._id);
+          }
+        } else {
+          console.error('Failed to fetch classes:', data.message);
+        }
+      } catch (err) {
+        console.error('Error fetching classes:', err);
+        setError('Failed to load classes: ' + err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchClasses();
+  }, []);
 
-  const students = [
-    { id: 'STU001', name: 'Alice Johnson', rollNo: '2024001', email: 'alice@university.edu' },
-    { id: 'STU002', name: 'Bob Smith', rollNo: '2024002', email: 'bob@university.edu' },
-    { id: 'STU003', name: 'Carol White', rollNo: '2024003', email: 'carol@university.edu' },
-    { id: 'STU004', name: 'David Brown', rollNo: '2024004', email: 'david@university.edu' },
-    { id: 'STU005', name: 'Emma Davis', rollNo: '2024005', email: 'emma@university.edu' },
-    { id: 'STU006', name: 'Frank Miller', rollNo: '2024006', email: 'frank@university.edu' },
-    { id: 'STU007', name: 'Grace Wilson', rollNo: '2024007', email: 'grace@university.edu' },
-    { id: 'STU008', name: 'Henry Moore', rollNo: '2024008', email: 'henry@university.edu' },
-  ];
+  // Fetch students when class changes
+  useEffect(() => {
+    if (!selectedClass) return;
+    const fetchStudents = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/classes/${selectedClass}/students`, { headers: authHeaders() });
+        const data = await res.json();
+        console.log('Students API response:', data);
+        if (data.success && data.data) {
+          const studentsList = data.data.students || data.data || [];
+          setStudents(studentsList);
+        } else {
+          console.error('Failed to fetch students:', data.message);
+          setStudents([]);
+        }
+      } catch (err) {
+        console.error('Error fetching students:', err);
+        setStudents([]);
+      }
+    };
+    fetchStudents();
+  }, [selectedClass]);
 
-  const attendanceHistory = [
-    { date: '2024-03-06', class: 'CS101', present: 42, absent: 3, percentage: 93.3 },
-    { date: '2024-03-05', class: 'DS201', present: 35, absent: 3, percentage: 92.1 },
-    { date: '2024-03-04', class: 'AL301', present: 30, absent: 2, percentage: 93.8 },
-    { date: '2024-03-03', class: 'WD401', present: 38, absent: 3, percentage: 92.7 },
-  ];
+  // Fetch attendance history
+  useEffect(() => {
+    if (!selectedClass) return;
+    const fetchHistory = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/attendance/class?classId=${selectedClass}&date=${selectedDate}`, { headers: authHeaders() });
+        const data = await res.json();
+        if (data.success && data.data) {
+          const studentsWithAttendance = data.data.students || [];
+          const hasSavedRecords = data.data.stats && data.data.stats.total > 0;
+
+          // Pre-fill attendance state from existing records
+          const existing = {};
+          studentsWithAttendance.forEach(item => {
+            const studentId = item.student?._id || item.student?.id || (typeof item.student === 'string' ? item.student : null);
+            if (studentId) {
+              existing[studentId] = item.attendance?.status || 'present';
+            }
+          });
+          setAttendance(existing);
+
+          // Build history summary
+          if (hasSavedRecords) {
+            const present = data.data.stats.present;
+            const absent = data.data.stats.absent;
+            const classInfo = classes.find(c => c._id === selectedClass);
+            setAttendanceHistory([{
+              date: selectedDate,
+              class: classInfo?.code || classInfo?.name || 'Class',
+              present,
+              absent,
+              percentage: data.data.stats.percentage
+            }]);
+          } else {
+            setAttendanceHistory([]);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching attendance:', err);
+      }
+    };
+    fetchHistory();
+  }, [selectedClass, selectedDate, refreshTrigger]);
 
   const handleAttendanceChange = (studentId, status) => {
+    if (!studentId) return;
     setAttendance(prev => ({
       ...prev,
       [studentId]: status
@@ -40,7 +123,10 @@ export default function Attendance() {
   const markAllPresent = () => {
     const allPresent = {};
     students.forEach(student => {
-      allPresent[student.id] = 'present';
+      const studentId = student._id || student.id;
+      if (studentId) {
+        allPresent[studentId] = 'present';
+      }
     });
     setAttendance(allPresent);
   };
@@ -48,33 +134,85 @@ export default function Attendance() {
   const markAllAbsent = () => {
     const allAbsent = {};
     students.forEach(student => {
-      allAbsent[student.id] = 'absent';
+      const studentId = student._id || student.id;
+      if (studentId) {
+        allAbsent[studentId] = 'absent';
+      }
     });
     setAttendance(allAbsent);
   };
 
-  const saveAttendance = () => {
-    const presentCount = Object.values(attendance).filter(status => status === 'present').length;
-    const absentCount = Object.values(attendance).filter(status => status === 'absent').length;
-    alert(`Attendance saved!\nPresent: ${presentCount}, Absent: ${absentCount}`);
+  const saveAttendance = async () => {
+    const classInfo = classes.find(c => c._id === selectedClass);
+    const subject = classInfo?.subjects?.[0]?.name || classInfo?.name || 'General';
+
+    const attendanceData = Object.entries(attendance).map(([studentId, status]) => ({
+      studentId,
+      status
+    }));
+
+    if (attendanceData.length === 0) {
+      alert('Please mark attendance for at least one student');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const res = await fetch(`${API_BASE}/attendance/mark`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({
+          classId: selectedClass,
+          date: selectedDate,
+          subject,
+          attendanceData
+        })
+      });
+      const data = await res.json();
+      if (data.success) {
+        const presentCount = attendanceData.filter(r => r.status === 'present').length;
+        const absentCount = attendanceData.filter(r => r.status === 'absent').length;
+        alert(`✅ Attendance saved successfully!\nPresent: ${presentCount}, Absent: ${absentCount}`);
+        setRefreshTrigger(prev => prev + 1);
+      } else {
+        alert(`Error: ${data.message || 'Failed to save attendance'}`);
+      }
+    } catch (err) {
+      alert(`Error saving attendance: ${err.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const getAttendanceStats = () => {
     const presentCount = Object.values(attendance).filter(status => status === 'present').length;
     const absentCount = Object.values(attendance).filter(status => status === 'absent').length;
+    const leaveCount = Object.values(attendance).filter(status => status === 'leave').length;
     const totalCount = presentCount + absentCount;
     const percentage = totalCount > 0 ? ((presentCount / totalCount) * 100).toFixed(1) : 0;
-    return { presentCount, absentCount, percentage };
+    return { presentCount, absentCount, leaveCount, percentage };
   };
 
   const stats = getAttendanceStats();
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return <div className="p-6 text-red-600">Error: {error}</div>;
+  }
 
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-primary-900">Attendance Management</h1>
-        <p className="text-gray-600">Mark and manage student attendance</p>
+        <p className="text-gray-600">Mark and manage student attendance (Live Data)</p>
       </div>
 
       {/* Controls */}
@@ -87,10 +225,17 @@ export default function Attendance() {
               onChange={(e) => setSelectedClass(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
             >
+              <option value="">-- Select a Class --</option>
+              {classes.length === 0 && <option value="" disabled>No classes available</option>}
               {classes.map(cls => (
-                <option key={cls.id} value={cls.id}>{cls.name}</option>
+                <option key={cls._id} value={cls._id}>
+                  {cls.name} {cls.grade && cls.section ? `- ${cls.grade}${cls.section}` : ''} {cls.code ? `(${cls.code})` : ''}
+                </option>
               ))}
             </select>
+            {classes.length === 0 && !loading && (
+              <p className="text-xs text-red-500 mt-1">No classes found. Please contact admin to assign you to a class.</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
@@ -118,7 +263,7 @@ export default function Attendance() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="bg-green-50 border border-green-200 rounded-lg p-4">
             <p className="text-sm font-medium text-green-800">Present</p>
             <p className="text-2xl font-bold text-green-900">{stats.presentCount}</p>
@@ -127,8 +272,12 @@ export default function Attendance() {
             <p className="text-sm font-medium text-red-800">Absent</p>
             <p className="text-2xl font-bold text-red-900">{stats.absentCount}</p>
           </div>
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <p className="text-sm font-medium text-yellow-800">Leave</p>
+            <p className="text-2xl font-bold text-yellow-900">{stats.leaveCount}</p>
+          </div>
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-sm font-medium text-blue-800">Percentage</p>
+            <p className="text-sm font-medium text-blue-800">Attendance Rate</p>
             <p className="text-2xl font-bold text-blue-900">{stats.percentage}%</p>
           </div>
         </div>
@@ -137,165 +286,145 @@ export default function Attendance() {
       {/* Attendance Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
         <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-semibold text-primary-900">Mark Attendance</h2>
+          <h2 className="text-lg font-semibold text-primary-900">Mark Attendance ({students.length} students)</h2>
           <button
             onClick={saveAttendance}
-            className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+            disabled={saving}
+            className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-50"
           >
-            Save Attendance
+            {saving ? 'Saving...' : 'Save Attendance'}
           </button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Roll No</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student Name</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {students.map((student) => (
-                <tr key={student.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                    {student.rollNo}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {student.name}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {student.email}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex space-x-2">
-                      <button
-                        onClick={() => handleAttendanceChange(student.id, 'present')}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          attendance[student.id] === 'present'
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-600 hover:bg-green-50 hover:text-green-700'
-                        }`}
-                      >
-                        Present
-                      </button>
-                      <button
-                        onClick={() => handleAttendanceChange(student.id, 'absent')}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          attendance[student.id] === 'absent'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-red-700'
-                        }`}
-                      >
-                        Absent
-                      </button>
-                      <button
-                        onClick={() => handleAttendanceChange(student.id, 'late')}
-                        className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                          attendance[student.id] === 'late'
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-gray-100 text-gray-600 hover:bg-yellow-50 hover:text-yellow-700'
-                        }`}
-                      >
-                        Late
-                      </button>
-                    </div>
-                  </td>
+
+        {students.length === 0 ? (
+          <div className="text-center py-8 text-gray-500">
+            <p>No students found in this class.</p>
+            <p className="text-sm mt-1">Add students to this class first.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Photo</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student ID</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Student Name</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Email</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {students.map((student) => {
+                  const studentId = student._id || student.id;
+                  return (
+                    <tr key={studentId} className="hover:bg-gray-50">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        <img 
+                          className="h-10 w-10 rounded-full object-cover border border-slate-200 shadow-sm bg-slate-100" 
+                          src={student.profile?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(student.name)}&background=eae6ff&color=4f46e5&bold=true&size=128`} 
+                          alt={student.name} 
+                          onError={(e) => {
+                            e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(student.name)}&background=eae6ff&color=4f46e5&bold=true&size=128`;
+                          }}
+                        />
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                        {student.studentId || studentId?.slice(-6)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        {student.name}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                        {student.email}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <div className="flex space-x-2">
+                          <button
+                            onClick={() => handleAttendanceChange(studentId, 'present')}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer ${
+                              attendance[studentId] === 'present'
+                                ? 'bg-emerald-600 text-white border border-emerald-700 hover:bg-emerald-700'
+                                : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-slate-400'
+                            }`}
+                          >
+                            Present
+                          </button>
+                          <button
+                            onClick={() => handleAttendanceChange(studentId, 'absent')}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer ${
+                              attendance[studentId] === 'absent'
+                                ? 'bg-rose-600 text-white border border-rose-700 hover:bg-rose-700'
+                                : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-slate-400'
+                            }`}
+                          >
+                            Absent
+                          </button>
+                          <button
+                            onClick={() => handleAttendanceChange(studentId, 'leave')}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer ${
+                              attendance[studentId] === 'leave'
+                                ? 'bg-amber-500 text-white border border-amber-600 hover:bg-amber-600'
+                                : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:border-slate-400'
+                            }`}
+                          >
+                            Leave
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Attendance History */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Recent Attendance History</h2>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Present</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Absent</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Percentage</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {attendanceHistory.map((record, index) => (
-                <tr key={index} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {record.date}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {record.class}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600 font-medium">
-                    {record.present}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600 font-medium">
-                    {record.absent}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center">
-                      <div className="flex-1 mr-3">
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div 
-                            className={`h-2 rounded-full ${
-                              record.percentage >= 90 ? 'bg-green-500' :
-                              record.percentage >= 75 ? 'bg-yellow-500' : 'bg-red-500'
-                            }`}
-                            style={{ width: `${record.percentage}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                      <span className="text-sm font-medium text-gray-900">{record.percentage}%</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
-                    <button className="text-primary-600 hover:text-primary-900 font-medium">
-                      Edit
-                    </button>
-                  </td>
+      {attendanceHistory.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+          <h2 className="text-lg font-semibold text-primary-900 mb-4">Attendance for {selectedDate}</h2>
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-gray-200">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Class</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Present</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Absent</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Percentage</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {attendanceHistory.map((record, index) => (
+                  <tr key={index} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.date}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{record.class}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-green-600 font-medium">{record.present}</td>
+                    <td className="px-6 py-4 whitespace-nowrap text-sm text-red-600 font-medium">{record.absent}</td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center">
+                        <div className="flex-1 mr-3">
+                          <div className="w-full bg-gray-200 rounded-full h-2">
+                            <div 
+                              className={`h-2 rounded-full ${
+                                record.percentage >= 90 ? 'bg-green-500' :
+                                record.percentage >= 75 ? 'bg-yellow-500' : 'bg-red-500'
+                              }`}
+                              style={{ width: `${record.percentage}%` }}
+                            ></div>
+                          </div>
+                        </div>
+                        <span className="text-sm font-medium text-gray-900">{record.percentage}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-        <h2 className="text-lg font-semibold text-primary-900 mb-4">Quick Actions</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <button className="flex items-center justify-center px-4 py-3 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Export Report
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-accent-500 text-white rounded-lg hover:bg-accent-600 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-            View Calendar
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-            </svg>
-            Send Notifications
-          </button>
-          <button className="flex items-center justify-center px-4 py-3 bg-white border border-gray-300 text-primary-600 rounded-lg hover:bg-gray-50 transition-colors">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-            </svg>
-            Import Students
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

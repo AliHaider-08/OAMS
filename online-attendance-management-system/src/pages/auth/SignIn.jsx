@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { loginUser } from '../../utils/authApi';
 
 export default function SignIn() {
   const [formData, setFormData] = useState({
@@ -9,16 +10,7 @@ export default function SignIn() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState('');
   const navigate = useNavigate();
-  const location = useLocation();
-
-  useEffect(() => {
-    // Check if there's a message from home page redirect
-    if (location.state?.showMessage) {
-      setMessage('Please sign in to access the dashboard. After your first login, you can access dashboards directly from the home page.');
-    }
-  }, [location.state]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -35,78 +27,40 @@ export default function SignIn() {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validate();
     if (Object.keys(newErrors).length === 0) {
-      // Mark user as having visited (for future direct access)
-      localStorage.setItem('oams_has_visited', 'true');
-      
-      // Check if user exists in localStorage (demo authentication)
-      const storedUser = localStorage.getItem('oams_user');
-      if (storedUser) {
-        const user = JSON.parse(storedUser);
-        if (user.email === formData.email) {
-          alert(`Sign in successful! Welcome ${user.firstName || user.name}!`);
-          
-          // Redirect based on user role or intended path from state
-          const intendedPath = location.state?.intendedPath;
-          if (intendedPath) {
-            navigate(intendedPath);
-          } else {
-            switch (user.role) {
-              case 'faculty':
-                navigate('/teacher');
-                break;
-              case 'student':
-                navigate('/student');
-                break;
-              case 'admin':
-                navigate('/admin');
-                break;
-              case 'hod':
-                navigate('/hod');
-                break;
-              default:
-                navigate('/student');
-            }
-          }
-        } else {
-          alert('Invalid email or password');
+      try {
+        const data = await loginUser(formData.email, formData.password);
+        
+        // Store token and user data
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        
+        alert(`Sign in successful! Welcome ${data.user.name}!`);
+        
+        // Redirect based on user role
+        switch (data.user.role) {
+          case 'teacher':
+            navigate('/teacher');
+            break;
+          case 'student':
+            navigate('/student');
+            break;
+          case 'admin':
+            navigate('/admin');
+            break;
+          default:
+            navigate('/student');
         }
-      } else {
-        // For demo purposes, allow any login with specific email patterns
-        let role = 'student';
-        let redirectPath = '/student';
-        
-        if (formData.email.includes('teacher') || formData.email.includes('faculty')) {
-          role = 'faculty';
-          redirectPath = '/teacher';
-          alert('Sign in successful! Redirecting to teacher dashboard...');
-        } else if (formData.email.includes('admin')) {
-          role = 'admin';
-          redirectPath = '/admin';
-          alert('Sign in successful! Redirecting to admin dashboard...');
-        } else if (formData.email.includes('hod')) {
-          role = 'hod';
-          redirectPath = '/hod';
-          alert('Sign in successful! Redirecting to HOD dashboard...');
+      } catch (error) {
+        console.error('Login error:', error);
+        if (error.message === 'Failed to fetch') {
+          alert('Cannot connect to server. Please make sure backend is running on port 5002.');
         } else {
-          alert('Sign in successful! Redirecting to student dashboard...');
+          alert(error.message || 'Login failed. Please check your credentials.');
         }
-        
-        // Store user data for session
-        const userData = {
-          email: formData.email,
-          role: role,
-          name: formData.email.split('@')[0],
-          firstName: formData.email.split('@')[0],
-        };
-        localStorage.setItem('oams_user', JSON.stringify(userData));
-        
-        // Redirect to intended path or default
-        const intendedPath = location.state?.intendedPath;
-        navigate(intendedPath || redirectPath);
       }
     } else {
       setErrors(newErrors);
@@ -114,81 +68,82 @@ export default function SignIn() {
   };
 
   return (
-    <div className="min-full-screen bg-black text-white flex items-center justify-center px-4 py-8">
-      <div className="max-w-md w-full space-y-6">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold">Sign in to OAMS</h2>
-          <p className="mt-2 text-sm text-gray-300">
-            Or{' '}
-            <Link to="/signup" className="underline text-gray-200 hover:text-white">
-              create a new account
-            </Link>
-          </p>
-        </div>
-        
-        {message && (
-          <div className="bg-blue-600/20 border border-blue-500/50 rounded-lg p-4">
-            <p className="text-sm text-blue-200">{message}</p>
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-start pt-0 pb-12 sm:px-6 lg:px-8 font-sans">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-white py-8 px-4 shadow-2xl shadow-slate-200/50 sm:rounded-3xl sm:px-10 border border-slate-100 mt-0">
+          <div className="mb-8">
+            <h3 className="text-xl font-bold text-slate-800">Sign In</h3>
+            <p className="text-sm text-slate-500 mt-1">Please enter your credentials to access your portal</p>
           </div>
-        )}
-        
-        <form className="mt-6 space-y-6 bg-gray-900/85 backdrop-blur-sm p-8 rounded-2xl shadow-lg border border-gray-800" onSubmit={handleSubmit}>
-          <div className="space-y-4">
+
+          <form className="space-y-6" onSubmit={handleSubmit}>
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-200 mb-1">
-                Email address
+              <label htmlFor="email" className="block text-sm font-semibold text-slate-700">
+                Email Address
               </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={formData.email}
-                onChange={handleChange}
-                className={`w-full px-4 py-2 bg-gray-800 text-white border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors placeholder-gray-400 ${
-                  errors.email ? 'border-red-500' : 'border-gray-700'
-                }`}
-                placeholder="your.email@example.com"
-              />
-              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+              <div className="mt-1 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.206" />
+                  </svg>
+                </div>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={formData.email}
+                  onChange={handleChange}
+                  className={`appearance-none block w-full pl-10 px-3 py-3 border ${errors.email ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                  placeholder="name@university.edu"
+                />
+              </div>
+              {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
             </div>
+
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-200 mb-1">
+              <label htmlFor="password" className="block text-sm font-semibold text-slate-700">
                 Password
               </label>
-              <div className="relative">
+              <div className="mt-1 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                </div>
                 <input
                   id="password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
+                  required
                   value={formData.password}
                   onChange={handleChange}
-                  className={`w-full px-4 pr-12 py-2 bg-gray-800 text-white border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-colors ${
-                    errors.password ? 'border-red-500' : 'border-gray-700'
-                  }`}
+                  className={`appearance-none block w-full pl-10 pr-10 px-3 py-3 border ${errors.password ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(s => !s)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-sm text-gray-300 hover:text-gray-100 focus:outline-none"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-primary-600"
                 >
                   {showPassword ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
-                      <path fillRule="evenodd" d="M10 4c-4 0-7.333 3-8.667 6 .572 1.222 1.46 2.33 2.604 3.264l1.292-1.292A5 5 0 0110 6a4.98 4.98 0 013.01 1.021L14.6 5.43A9.971 9.971 0 0010 4z" clipRule="evenodd" />
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z" />
                     </svg>
                   ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M2.94 6.94A10.02 10.02 0 0010 4c4 0 7.333 3 8.667 6-.572 1.222-1.46 2.33-2.604 3.264l-1.292-1.292A5 5 0 0110 14a4.98 4.98 0 01-3.01-1.021L5.4 14.57A9.971 9.971 0 0010 16c-4 0-7.333-3-8.667-6 .572-1.222 1.46-2.33 2.604-3.264L2.94 6.94z" />
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                     </svg>
                   )}
                 </button>
               </div>
-              {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
+              {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
             </div>
+
             <div className="flex items-center justify-between">
               <div className="flex items-center">
                 <input
@@ -197,58 +152,54 @@ export default function SignIn() {
                   type="checkbox"
                   checked={formData.remember}
                   onChange={handleChange}
-                  className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-gray-600 rounded bg-gray-800"
+                  className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-slate-300 rounded-md transition-all cursor-pointer"
                 />
-                <label htmlFor="remember" className="ml-2 block text-sm text-gray-300">
-                  Remember me
+                <label htmlFor="remember" className="ml-2 block text-sm text-slate-600 cursor-pointer">
+                  Keep me logged in
                 </label>
               </div>
+
               <div className="text-sm">
-                <a href="#" className="font-medium text-gray-300 hover:text-white">
+                <a href="#" className="font-semibold text-primary-600 hover:text-primary-500">
                   Forgot password?
                 </a>
               </div>
             </div>
-          </div>
 
-          <div>
-            <button
-              type="submit"
-              className="w-full bg-primary-600 text-white py-3 rounded-lg font-medium hover:bg-primary-700 transition-colors"
-            >
-              Sign in
-            </button>
-          </div>
+            <div>
+              <button
+                type="submit"
+                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg text-sm font-bold text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all active:scale-95 shadow-primary-200"
+              >
+                Sign In to Portal
+              </button>
+            </div>
+          </form>
 
-          <div className="mt-6">
+          <div className="mt-8">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-300" />
+                <div className="w-full border-t border-slate-100"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-gray-500">Or continue with</span>
+                <span className="px-2 bg-white text-slate-400">Need help?</span>
               </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-lg shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors"
-              >
-                <span className="sr-only">Sign in with Google</span>
-                Google
-              </button>
-
-              <button
-                type="button"
-                className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-lg shadow-sm bg-white text-sm font-medium text-gray-500 hover:bg-gray-50 transition-colors"
-              >
-                <span className="sr-only">Sign in with Microsoft</span>
-                Microsoft
-              </button>
+            <div className="mt-6 text-center">
+              <p className="text-sm text-slate-600">
+                New to the platform?{' '}
+                <Link to="/signup" className="font-bold text-primary-600 hover:text-primary-500 underline decoration-2 underline-offset-4">
+                  Create an account
+                </Link>
+              </p>
             </div>
           </div>
-        </form>
+        </div>
+        
+        <p className="mt-8 text-center text-xs text-slate-400">
+          &copy; 2026 Online Attendance Management System. All rights reserved.
+        </p>
       </div>
     </div>
   );

@@ -1,286 +1,323 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { registerUser } from '../../utils/authApi';
 
 export default function SignUp() {
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    password: '',
-    confirmPassword: '',
-    role: 'student',
-    agree: false,
-  });
+  const [role, setRole] = useState('student');
+  const [agree, setAgree] = useState(false);
   const [errors, setErrors] = useState({});
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  
+  // Form state
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-  };
-
-  const validate = () => {
-    const newErrors = {};
-    if (!formData.firstName) newErrors.firstName = 'First name is required';
-    if (!formData.lastName) newErrors.lastName = 'Last name is required';
-    if (!formData.email) newErrors.email = 'Email is required';
-    if (!formData.password) newErrors.password = 'Password is required';
-    if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
+  // Real-time password validation
+  const validatePasswords = (pass, confirm) => {
+    if (confirm && pass !== confirm) {
+      setErrors(prev => ({ ...prev, confirmPassword: 'Passwords do not match' }));
+    } else {
+      setErrors(prev => {
+        const { confirmPassword, ...rest } = prev;
+        return rest;
+      });
     }
-    if (!formData.agree) newErrors.agree = 'You must agree to the terms';
-    return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handlePasswordChange = (e) => {
+    const newPass = e.target.value;
+    setPassword(newPass);
+    validatePasswords(newPass, confirmPassword);
+  };
+
+  const handleConfirmPasswordChange = (e) => {
+    const newConfirm = e.target.value;
+    setConfirmPassword(newConfirm);
+    validatePasswords(password, newConfirm);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const newErrors = validate();
-    if (Object.keys(newErrors).length === 0) {
-      // Store user data in localStorage for demo purposes
+    
+    // Validation
+    const newErrors = {};
+    if (!firstName.trim()) newErrors.firstName = 'First name is required';
+    if (!lastName.trim()) newErrors.lastName = 'Last name is required';
+    if (!email.trim()) newErrors.email = 'Email is required';
+    if (!password) newErrors.password = 'Password is required';
+    if (password.length < 4) newErrors.password = 'Password must be at least 4 characters';
+    if (password !== confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
+    if (!agree) newErrors.agree = 'You must agree to the terms';
+    
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+    
+    setIsLoading(true);
+    try {
       const userData = {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        email: formData.email,
-        role: formData.role,
-        createdAt: new Date().toISOString()
+        name: `${firstName} ${lastName}`,
+        email: email,
+        password: password,
+        role: role
       };
-      localStorage.setItem('oams_user', JSON.stringify(userData));
       
+      const data = await registerUser(userData);
       alert('Account created successfully! Please sign in.');
       navigate('/signin');
-    } else {
-      setErrors(newErrors);
+    } catch (error) {
+      alert('Error: ' + (error.message || 'Registration failed'));
+    } finally {
+      setIsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black text-white flex items-center justify-center px-4 py-8">
-      <div className="max-w-md w-full space-y-6">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold">Create your OAMS account</h2>
-          <p className="mt-2 text-sm text-gray-300">
-            Or{' '}
-            <Link to="/signin" className="underline text-gray-200 hover:text-white">
-              sign in to your existing account
-            </Link>
-          </p>
-        </div>
-        <form className="mt-6 space-y-6 bg-gray-900/85 backdrop-blur-sm p-8 rounded-2xl shadow-lg border border-gray-800" onSubmit={handleSubmit}>
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-start pt-0 pb-12 sm:px-6 lg:px-8 font-sans">
+      <div className="sm:mx-auto sm:w-full sm:max-w-xl mb-20 mt-0">
+        <div className="bg-white py-8 px-4 shadow-2xl shadow-slate-200/50 sm:rounded-3xl sm:px-10 border border-slate-100">
+          <div className="mb-8">
+            <h3 className="text-xl font-bold text-slate-800">Registration</h3>
+            <p className="text-sm text-slate-500 mt-1">Complete the form below to set up your profile</p>
+          </div>
+
+          <form className="space-y-6" onSubmit={handleSubmit}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
-                <label htmlFor="firstName" className="block text-sm font-medium text-gray-200 mb-1">
-                  First name
+                <label htmlFor="firstName" className="block text-sm font-semibold text-slate-700">
+                  First Name
                 </label>
-                <input
-                  id="firstName"
-                  name="firstName"
-                  type="text"
-                  value={formData.firstName}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200 placeholder-gray-400 ${
-                    errors.firstName ? 'border-red-500 bg-red-50' : 'border-gray-700'
-                  }`}
-                  placeholder="John"
-                />
-                {errors.firstName && <p className="mt-1 text-sm text-red-600">{errors.firstName}</p>}
+                <div className="mt-1 relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </div>
+                  <input
+                    id="firstName"
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className={`appearance-none block w-full pl-10 px-3 py-3 border ${errors.firstName ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                    placeholder="First name"
+                  />
+                </div>
+                {errors.firstName && <p className="mt-1 text-xs text-red-600">{errors.firstName}</p>}
               </div>
+
               <div>
-                <label htmlFor="lastName" className="block text-sm font-medium text-gray-200 mb-1">
-                  Last name
+                <label htmlFor="lastName" className="block text-sm font-semibold text-slate-700">
+                  Last Name
                 </label>
-                <input
-                  id="lastName"
-                  name="lastName"
-                  type="text"
-                  value={formData.lastName}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200 placeholder-gray-400 ${
-                    errors.lastName ? 'border-red-500 bg-red-50' : 'border-gray-700'
-                  }`}
-                  placeholder="Doe"
-                />
-                {errors.lastName && <p className="mt-1 text-sm text-red-600">{errors.lastName}</p>}
+                <div className="mt-1 relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                  </div>
+                  <input
+                    id="lastName"
+                    type="text"
+                    required
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className={`appearance-none block w-full pl-10 px-3 py-3 border ${errors.lastName ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                    placeholder="Last name"
+                  />
+                </div>
+                {errors.lastName && <p className="mt-1 text-xs text-red-600">{errors.lastName}</p>}
               </div>
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-200 mb-1">
-                Email address
+              <label htmlFor="email" className="block text-sm font-semibold text-slate-700">
+                Email Address
               </label>
-              <input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                value={formData.email}
-                onChange={handleChange}
-                className={`w-full px-4 py-3 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200 placeholder-gray-400 ${
-                  errors.email ? 'border-red-500 bg-red-50' : 'border-gray-700'
-                }`}
-                placeholder="your.email@example.com"
-              />
-              {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email}</p>}
+              <div className="mt-1 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.206" />
+                  </svg>
+                </div>
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className={`appearance-none block w-full pl-10 px-3 py-3 border ${errors.email ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                  placeholder="name@university.edu"
+                />
+              </div>
+              {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
             </div>
 
             <div>
-              <label htmlFor="role" className="block text-sm font-medium text-gray-200 mb-1">
-                Role
+              <label htmlFor="role" className="block text-sm font-semibold text-slate-700">
+                Portal Access Type
               </label>
-              <select
-                id="role"
-                name="role"
-                value={formData.role}
-                onChange={handleChange}
-                className="w-full px-4 py-3 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200"
+              <div className="mt-1 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                </div>
+                <select
+                  id="role"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="appearance-none block w-full pl-10 px-3 py-3 border border-slate-200 rounded-xl shadow-sm focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all bg-white cursor-pointer"
+                >
+                  <option value="student">Student Account</option>
+                  <option value="teacher">Faculty / Teacher Account</option>
+                  <option value="admin">System Administrator</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label htmlFor="password" className="block text-sm font-semibold text-slate-700">
+                  Password
+                </label>
+                <div className="mt-1 relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                  </div>
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={handlePasswordChange}
+                    className={`appearance-none block w-full pl-10 pr-10 px-3 py-3 border ${errors.password ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-primary-600"
+                  >
+                    {showPassword ? (
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z" />
+                      </svg>
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                {errors.password && <p className="mt-1 text-xs text-red-600">{errors.password}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="confirmPassword" className="block text-sm font-semibold text-slate-700">
+                  Confirm Password
+                </label>
+                <div className="mt-1 relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                  </div>
+                  <input
+                    id="confirmPassword"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    required
+                    value={confirmPassword}
+                    onChange={handleConfirmPasswordChange}
+                    className={`appearance-none block w-full pl-10 pr-10 px-3 py-3 border ${errors.confirmPassword ? 'border-red-300' : 'border-slate-200'} rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-primary-500 focus:border-primary-500 sm:text-sm transition-all`}
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-primary-600"
+                  >
+                    {showConfirmPassword ? (
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3.5 3.5 0 11-7 0 3.5 3.5 0 017 0z" />
+                      </svg>
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                {errors.confirmPassword && <p className="mt-1 text-xs text-red-600">{errors.confirmPassword}</p>}
+              </div>
+            </div>
+
+            <div className="flex items-start">
+              <div className="flex items-center h-5">
+                <input
+                  id="agree"
+                  type="checkbox"
+                  checked={agree}
+                  onChange={(e) => setAgree(e.target.checked)}
+                  className="h-4 w-4 text-primary-600 focus:ring-primary-500 border-slate-300 rounded-md transition-all cursor-pointer"
+                />
+              </div>
+              <div className="ml-3 text-sm">
+                <label htmlFor="agree" className="text-slate-600 cursor-pointer">
+                  I agree to the <a href="#" className="font-bold text-primary-600 hover:text-primary-500">Terms of Service</a> and <a href="#" className="font-bold text-primary-600 hover:text-primary-500">Privacy Policy</a>
+                </label>
+                {errors.agree && <p className="mt-1 text-xs text-red-600">{errors.agree}</p>}
+              </div>
+            </div>
+
+            <div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg text-sm font-bold text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shadow-primary-200"
               >
-                <option value="student">Student</option>
-                <option value="faculty">Faculty</option>
-                <option value="hod">Head of Department</option>
-                <option value="admin">Administrator</option>
-              </select>
+                {isLoading ? 'Creating Account...' : 'Create Account'}
+              </button>
             </div>
+          </form>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-200 mb-1">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 pr-12 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200 placeholder-gray-400 ${
-                    errors.password ? 'border-red-500 bg-red-50' : 'border-gray-700'
-                  }`}
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(s => !s)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-sm text-gray-600 hover:text-gray-800 focus:outline-none"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
-                      <path fillRule="evenodd" d="M10 4c-4 0-7.333 3-8.667 6 .572 1.222 1.46 2.33 2.604 3.264l1.292-1.292A5 5 0 0110 6a4.98 4.98 0 013.01 1.021L14.6 5.43A9.971 9.971 0 0010 4z" clipRule="evenodd" />
-                    </svg>
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M2.94 6.94A10.02 10.02 0 0010 4c4 0 7.333 3 8.667 6-.572 1.222-1.46 2.33-2.604 3.264l-1.292-1.292A5 5 0 0110 14a4.98 4.98 0 01-3.01-1.021L5.4 14.57A9.971 9.971 0 0010 16c-4 0-7.333-3-8.667-6 .572-1.222 1.46-2.33 2.604-3.264L2.94 6.94z" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-              {errors.password && <p className="mt-1 text-sm text-red-600">{errors.password}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-200 mb-1">
-                Confirm password
-              </label>
-              <div className="relative">
-                <input
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  value={formData.confirmPassword}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 pr-12 bg-gray-800 text-white border rounded-xl focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none transition-all duration-200 placeholder-gray-400 ${
-                    errors.confirmPassword ? 'border-red-500 bg-red-50' : 'border-gray-700'
-                  }`}
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(s => !s)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-sm text-gray-600 hover:text-gray-800 focus:outline-none"
-                  aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                >
-                  {showConfirmPassword ? (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M13.875 12.53a3.5 3.5 0 01-4.405-4.405l4.405 4.405z" />
-                      <path fillRule="evenodd" d="M10 4c-4 0-7.333 3-8.667 6 .572 1.222 1.46 2.33 2.604 3.264l1.292-1.292A5 5 0 0110 6a4.98 4.98 0 013.01 1.021L14.6 5.43A9.971 9.971 0 0010 4z" clipRule="evenodd" />
-                    </svg>
-                  ) : (
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M2.94 6.94A10.02 10.02 0 0010 4c4 0 7.333 3 8.667 6-.572 1.222-1.46 2.33-2.604 3.264l-1.292-1.292A5 5 0 0110 14a4.98 4.98 0 01-3.01-1.021L5.4 14.57A9.971 9.971 0 0010 16c-4 0-7.333-3-8.667-6 .572-1.222 1.46-2.33 2.604-3.264L2.94 6.94z" />
-                    </svg>
-                  )}
-                </button>
-              </div>
-              {errors.confirmPassword && <p className="mt-1 text-sm text-red-600">{errors.confirmPassword}</p>}
-            </div>
-
-            <div className="flex items-center">
-              <input
-                id="agree"
-                name="agree"
-                type="checkbox"
-                checked={formData.agree}
-                onChange={handleChange}
-                className="h-5 w-5 text-primary-600 focus:ring-primary-500 border-gray-600 rounded-lg bg-gray-800 focus:ring-2"
-              />
-              <label htmlFor="agree" className="ml-2 block text-sm text-gray-300">
-                I agree to the{' '}
-                <a href="#" className="text-primary-400 hover:text-primary-300">
-                  Terms and Conditions
-                </a>{' '}
-                and{' '}
-                <a href="#" className="text-primary-400 hover:text-primary-300">
-                  Privacy Policy
-                </a>
-              </label>
-            </div>
-            {errors.agree && <p className="text-sm text-red-600">{errors.agree}</p>}
-          </div>
-
-          <div>
-            <button
-              type="submit"
-              className="w-full bg-primary-600 text-white py-3 rounded-xl font-medium hover:bg-primary-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
-            >
-              Create account
-            </button>
-          </div>
-
-          <div className="mt-6">
+          <div className="mt-8">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-300" />
+                <div className="w-full border-t border-slate-100"></div>
               </div>
               <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-white text-gray-500">Or sign up with</span>
+                <span className="px-2 bg-white text-slate-400">Already a member?</span>
               </div>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                className="w-full inline-flex justify-center items-center py-3 px-4 border border-gray-200 rounded-xl shadow-md bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 transform hover:-translate-y-0.5"
-              >
-                <span className="sr-only">Sign up with Google</span>
-                Google
-              </button>
-
-              <button
-                type="button"
-                className="w-full inline-flex justify-center items-center py-3 px-4 border border-gray-200 rounded-xl shadow-md bg-white text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-all duration-200 transform hover:-translate-y-0.5"
-              >
-                <span className="sr-only">Sign up with Microsoft</span>
-                Microsoft
-              </button>
+            <div className="mt-6 text-center">
+              <p className="text-sm text-slate-600">
+                <Link to="/signin" className="font-bold text-primary-600 hover:text-primary-500 underline decoration-2 underline-offset-4">
+                  Sign in to your account
+                </Link>
+              </p>
             </div>
           </div>
-        </form>
+        </div>
+        
+        <p className="mt-8 text-center text-xs text-slate-400">
+          &copy; 2026 Online Attendance Management System. All rights reserved.
+        </p>
       </div>
     </div>
   );

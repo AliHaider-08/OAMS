@@ -19,12 +19,14 @@ import TeacherAttendance from './pages/dashboard/teacher/Attendance';
 import TeacherMarks from './pages/dashboard/teacher/Marks';
 import Reviews from './pages/dashboard/teacher/Reviews';
 import Classes from './pages/dashboard/teacher/Classes';
+import TeacherStudents from './pages/dashboard/teacher/Students';
 import AdminDashboard from './pages/dashboard/AdminDashboard';
 import AdminTeachers from './pages/dashboard/admin/Teachers';
 import AdminStudents from './pages/dashboard/admin/Students';
 import AdminClasses from './pages/dashboard/admin/Classes';
 import AdminReports from './pages/dashboard/admin/Reports';
 import AdminSettings from './pages/dashboard/admin/Settings';
+import AdminFees from './pages/dashboard/admin/Fees';
 
 function App() {
   return (
@@ -53,7 +55,7 @@ function App() {
       <Route 
         path="/teacher/*" 
         element={
-          <ProtectedRoute allowedRoles={['faculty']}>
+          <ProtectedRoute allowedRoles={['teacher']}>
             <TeacherLayout />
           </ProtectedRoute>
         }
@@ -61,6 +63,7 @@ function App() {
         <Route index element={<TeacherDashboard />} />
         <Route path="attendance" element={<TeacherAttendance />} />
         <Route path="marks" element={<TeacherMarks />} />
+        <Route path="students" element={<TeacherStudents />} />
         <Route path="reviews" element={<Reviews />} />
         <Route path="classes" element={<Classes />} />
       </Route>
@@ -76,6 +79,7 @@ function App() {
         <Route path="teachers" element={<AdminTeachers />} />
         <Route path="students" element={<AdminStudents />} />
         <Route path="classes" element={<AdminClasses />} />
+        <Route path="fees" element={<AdminFees />} />
         <Route path="reports" element={<AdminReports />} />
         <Route path="settings" element={<AdminSettings />} />
       </Route>
